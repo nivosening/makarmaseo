@@ -1441,6 +1441,19 @@
     font-feature-settings: "tnum";
     letter-spacing: 0.02em;
   }
+  /* 曾經達標的註記（顯示在 fail/tracking 狀態的 tag 上）*/
+  .kw-tag .kw-prev-simei {
+    font-size: 10px;
+    margin-left: 6px;
+    padding: 1px 5px;
+    border-radius: 2px;
+    background: var(--simei-bg);
+    color: var(--simei-text);
+    opacity: 0.85;
+    font-feature-settings: "tnum";
+    letter-spacing: 0.02em;
+    border: 1px solid rgba(120, 140, 76, 0.2);
+  }
 
   /* 快速紀錄 modal */
   .quick-record-form {
@@ -1591,6 +1604,38 @@
     white-space: nowrap;
   }
   .qr-inline-check input[type="checkbox"] {
+    width: 13px;
+    height: 13px;
+    cursor: pointer;
+    accent-color: var(--olive);
+    margin: 0;
+  }
+
+  /* 主表單的日期列 + 無日期 checkbox（複用 qr-date-row 樣式） */
+  .date-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .date-row input[type="date"] { flex: 1; min-width: 0; }
+  .date-row input[type="date"]:disabled {
+    opacity: 0.5;
+    background: var(--border-soft);
+    cursor: not-allowed;
+  }
+  .inline-check {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    cursor: pointer;
+    font-size: 11px;
+    color: var(--text-mute);
+    text-transform: none;
+    letter-spacing: normal;
+    font-weight: 400;
+    white-space: nowrap;
+  }
+  .inline-check input[type="checkbox"] {
     width: 13px;
     height: 13px;
     cursor: pointer;
@@ -2115,8 +2160,14 @@
     <!-- 結構化欄位 -->
     <div class="form-grid">
       <div>
-        <label class="field-label">日期 <span class="required">*</span></label>
-        <input type="date" id="f-date">
+        <label class="field-label">日期</label>
+        <div class="date-row">
+          <input type="date" id="f-date">
+          <label class="inline-check">
+            <input type="checkbox" id="f-nodate" onchange="onNoDateToggle()">
+            <span>無日期</span>
+          </label>
+        </div>
       </div>
       <div>
         <label class="field-label">輸入人員</label>
@@ -2140,8 +2191,8 @@
       </div>
 
       <div>
-        <label class="field-label">排名 <span class="required">*</span></label>
-        <input type="number" id="f-rank" placeholder="第幾名" min="1">
+        <label class="field-label">排名</label>
+        <input type="number" id="f-rank" placeholder="第幾名（選填）" min="1">
       </div>
       <div>
         <label class="field-label">月搜尋量</label>
@@ -2386,7 +2437,7 @@
 // ===== 設定區 =====
 
 // 輸入人員名單
-const RECORDER_LIST = ['Alva', 'Rita', 'Phoebe', 'Sally', '其他'];
+const RECORDER_LIST = ['Alva', 'Rita', 'Phoebe', '其他'];
 
 // 業主名單預設值（首次部署、Firestore 為空時自動寫入；之後在「業主」分頁動態管理）
 const DEFAULT_CLIENTS = ['佳昕', '佳昕事業', '詒瑋的貓舍', '親寶貝養生餐'];
@@ -3357,12 +3408,15 @@ function setupDragDrop() {
 let editingRecordId = null;
 
 async function submitRecord() {
-  const date = document.getElementById('f-date').value;
+  const noDate = document.getElementById('f-nodate').checked;
+  const rawDate = (document.getElementById('f-date').value || '').trim();
+  const date = noDate ? null : (rawDate || null);
   const recorder = document.getElementById('f-recorder').value;
   const customer = document.getElementById('f-customer').value.trim();
   const keyword = document.getElementById('f-keyword').value.trim();
   const targeted = document.getElementById('f-targeted').value;
-  const rank = document.getElementById('f-rank').value;
+  const rankRaw = (document.getElementById('f-rank').value || '').trim();
+  const rank = rankRaw ? parseInt(rankRaw) : null; // 允許 null（快速達標風格）
   const volumeStr = document.getElementById('f-volume').value;
   const volume = parseVolumeInput(volumeStr);
   const topBidStr = (document.getElementById('f-topbid').value || '').trim();
@@ -3374,8 +3428,9 @@ async function submitRecord() {
   const aiSummary = document.getElementById('f-aisummary').value;
   const note = document.getElementById('f-note').value.trim();
 
-  if (!date || !customer || !keyword || !rank) {
-    showToast('請填寫必填欄位（日期、客戶、關鍵字、排名）');
+  // 必填只剩客戶和關鍵字
+  if (!customer || !keyword) {
+    showToast('請填寫必填欄位（客戶、關鍵字）');
     return;
   }
 
@@ -3400,7 +3455,7 @@ async function submitRecord() {
       targeted,
       // 同步寫入舊欄位，讓舊版本也能正確顯示
       isTargetKeyword: targeted,
-      rank: parseInt(rank),
+      rank,
       volume: volume,
       topBid: topBid,
       engine,
@@ -3424,7 +3479,7 @@ async function submitRecord() {
       targeted,
       // 同步寫入舊欄位，讓舊版本也能正確顯示
       isTargetKeyword: targeted,
-      rank: parseInt(rank),
+      rank,
       volume: volume,
       topBid: topBid,
       engine,
@@ -3469,7 +3524,11 @@ async function submitRecord() {
 
 function resetForm() {
   editingRecordId = null;
-  document.getElementById('f-date').value = new Date().toISOString().split('T')[0];
+  const dateEl = document.getElementById('f-date');
+  const noDateEl = document.getElementById('f-nodate');
+  dateEl.value = new Date().toISOString().split('T')[0];
+  dateEl.disabled = false;
+  if (noDateEl) noDateEl.checked = false;
   document.getElementById('f-recorder').value = '';
   document.getElementById('f-customer').value = '';
   document.getElementById('f-keyword').value = '';
@@ -3513,7 +3572,18 @@ function startEditRecord(id) {
   switchTab('input');
 
   // 填回欄位
-  document.getElementById('f-date').value = r.date || '';
+  const dateEl = document.getElementById('f-date');
+  const noDateEl = document.getElementById('f-nodate');
+  if (r.date) {
+    dateEl.value = r.date;
+    noDateEl.checked = false;
+    dateEl.disabled = false;
+  } else {
+    // 無日期紀錄（快速紀錄） → 勾無日期 + disable date 輸入
+    dateEl.value = '';
+    noDateEl.checked = true;
+    dateEl.disabled = true;
+  }
   document.getElementById('f-recorder').value = r.recorder || '';
   document.getElementById('f-customer').value = r.customer || '';
   document.getElementById('f-keyword').value = r.keyword || '';
@@ -3780,30 +3850,52 @@ function getClientKeywordStatuses(clientName) {
   });
 
   // 根據 normalized key 取狀態；displayKw 優先用第一筆紀錄的原字，否則 fallback keyword
-  // light=true: 「快速標記為達標」但無 rank、無圖片的紀錄（顯示為淡綠）
+  // 規則:
+  //   1. 依最新日期的紀錄決定當前狀態（date=null 視為最舊）
+  //   2. 若當前狀態是達標：
+  //      - 有排名或圖片 → 正常綠
+  //      - 無 → 淡綠（快速標記）
+  //   3. 若當前狀態是 fail/tracking，但以前有過達標紀錄 → 保留 fail/tracking 狀態，
+  //      但附上「曾經達標的最新日期」顯示（讓使用者知道達標過後來又掉了）
   const statusForNorm = (normKey, fallbackKeyword) => {
     const kwRecords = relatedByNorm.get(normKey) || [];
     const displayKw = kwRecords.length > 0 ? kwRecords[0].keyword : fallbackKeyword;
-    const pickLatest = (list) => list.reduce((a, b) => (a.date || '') > (b.date || '') ? a : b);
+    if (kwRecords.length === 0) {
+      return { keyword: displayKw, status: 'none', date: null, rank: null, light: false, prevSimeiDate: null };
+    }
+
+    // 排序:日期大的排前面（date=null 排到最後）
+    const sorted = [...kwRecords].sort((a, b) => (b.date || '') .localeCompare(a.date || ''));
+    const latest = sorted[0];
     const hasInfo = (r) => (r.rank != null && r.rank !== '') || (r.imageUrls && r.imageUrls.length > 0);
 
-    const s = kwRecords.filter(r => r.status === 'simei');
-    if (s.length > 0) {
-      // 只要有一筆達標紀錄含有排名或圖片 → 用那筆（優先取最新的）
-      const withInfo = s.filter(hasInfo);
-      if (withInfo.length > 0) {
-        const l = pickLatest(withInfo);
-        return { keyword: displayKw, status: 'simei', date: l.date, rank: l.rank, light: false };
+    // 以前的達標紀錄中最新的日期（用於 fail/tracking 時顯示「曾達標 x/y」）
+    const simeiRecords = kwRecords.filter(r => r.status === 'simei');
+    const latestSimei = simeiRecords.length > 0
+      ? simeiRecords.reduce((a, b) => (a.date || '') > (b.date || '') ? a : b)
+      : null;
+
+    if (latest.status === 'simei') {
+      // 當前狀態=達標:取「含排名/圖片的最新 simei」優先；若所有 simei 都是快速標記 → 淡綠
+      const simeiWithInfo = simeiRecords.filter(hasInfo);
+      if (simeiWithInfo.length > 0) {
+        const pick = simeiWithInfo.reduce((a, b) => (a.date || '') > (b.date || '') ? a : b);
+        return { keyword: displayKw, status: 'simei', date: pick.date, rank: pick.rank, light: false, prevSimeiDate: null };
       }
-      // 全部都是「快速標記」（無 rank 無圖）→ 淡綠
-      const l = pickLatest(s);
-      return { keyword: displayKw, status: 'simei', date: l.date, rank: null, light: true };
+      // 全部達標都是快速標記
+      return { keyword: displayKw, status: 'simei', date: latest.date, rank: null, light: true, prevSimeiDate: null };
     }
-    const f = kwRecords.filter(r => r.status === 'fail');
-    if (f.length > 0) { const l = pickLatest(f); return { keyword: displayKw, status: 'fail',    date: l.date, rank: l.rank, light: false }; }
-    const t = kwRecords.filter(r => r.status === 'tracking');
-    if (t.length > 0) { const l = pickLatest(t); return { keyword: displayKw, status: 'tracking', date: l.date, rank: l.rank, light: false }; }
-    return { keyword: displayKw, status: 'none', date: null, rank: null, light: false };
+
+    // 當前狀態=未達標/追蹤中：若以前有達標過 → 附上「曾達標日期」
+    const prevSimeiDate = (latestSimei && latestSimei.date) ? latestSimei.date : null;
+    return {
+      keyword: displayKw,
+      status: latest.status || 'tracking',
+      date: latest.date,
+      rank: latest.rank,
+      light: false,
+      prevSimeiDate
+    };
   };
 
   const sortByStatus = (a, b) => {
@@ -3871,7 +3963,7 @@ function getClientKeywordStatuses(clientName) {
   return { projects: projectsOut, orphanKeywords, bonusKeywords };
 }
 
-function renderKeywordTag({ keyword, status, rank, date, light }, customer) {
+function renderKeywordTag({ keyword, status, rank, date, light, prevSimeiDate }, customer) {
   let cls = 'kw-tracking';
   let titleText = STATUS_LABEL[status] || '';
   if (status === 'simei') {
@@ -3885,6 +3977,11 @@ function renderKeywordTag({ keyword, status, rank, date, light }, customer) {
   // 已達標的關鍵字同時顯示達標日期
   if (status === 'simei' && date) {
     extra += `<span class="kw-date">${formatDateForTag(date)}</span>`;
+  }
+  // 未達標/追蹤中但曾經達標 → 附註曾達標日期
+  if ((status === 'fail' || status === 'tracking') && prevSimeiDate) {
+    extra += `<span class="kw-prev-simei" title="曾經達標">曾達標 ${formatDateForTag(prevSimeiDate)}</span>`;
+    titleText = titleText + '｜曾經達標:' + prevSimeiDate;
   }
 
   // 若有 customer → 點擊開啟快速紀錄 modal
@@ -4938,6 +5035,21 @@ function onQrNoDateToggle() {
   } else {
     dateEl.disabled = false;
     if (dateEl.dataset.savedValue) dateEl.value = dateEl.dataset.savedValue;
+  }
+}
+
+// 主表單的「無日期」checkbox 切換（跟快速紀錄一樣的行為）
+function onNoDateToggle() {
+  const check = document.getElementById('f-nodate');
+  const dateEl = document.getElementById('f-date');
+  if (check.checked) {
+    if (dateEl.value) dateEl.dataset.savedValue = dateEl.value;
+    dateEl.value = '';
+    dateEl.disabled = true;
+  } else {
+    dateEl.disabled = false;
+    if (dateEl.dataset.savedValue) dateEl.value = dateEl.dataset.savedValue;
+    else if (!dateEl.value) dateEl.value = new Date().toISOString().split('T')[0];
   }
 }
 
